@@ -25,6 +25,7 @@ const defaultState = {
   settings: {
     apiKey: '',
     model: 'gemini-4-hydrogen',
+    cezaliMasa: true,
     allowWrap1231: false,
     openThreshold: 101,
     pairThreshold: 5,
@@ -173,6 +174,7 @@ const oppMeldsListEl = $('oppMeldsList');
 
 const apiKeyInput = $('apiKeyInput');
 const modelSelect = $('modelSelect');
+const cezaliMasaToggle = $('cezaliMasaToggle');
 const wrapRuleToggle = $('wrapRuleToggle');
 const openThresholdInput = $('openThresholdInput');
 const pairThresholdInput = $('pairThresholdInput');
@@ -333,6 +335,7 @@ function getSeenTilesArray() {
 
 function getOptions() {
   return {
+    cezaliMasa: state.settings.cezaliMasa !== false,
     allowWrap1231: !!state.settings.allowWrap1231,
     openThreshold: Math.max(51, Math.min(150, Number(state.settings.openThreshold) || 101)),
     pairThreshold: Math.max(3, Math.min(7, Number(state.settings.pairThreshold) || 5)),
@@ -872,7 +875,7 @@ function renderAnalyze() {
   const opts = getOptions();
   const seenTiles = getSeenTilesArray();
   const analysis = analyzeHand(state.hand, state.indicator, seenTiles, state.opponentMelds, opts);
-  const { okeyDef, series, pairs, discards, outs } = analysis;
+  const { okeyDef, series, pairs, discards, outs, okeyStealRisks } = analysis;
 
   // Hero verdict
   verdictCardEl.className = 'verdict-card';
@@ -917,6 +920,17 @@ function renderAnalyze() {
       pts.textContent = `${m.points} p (${m.type === 'run' ? 'Seri' : 'Grup'})`;
       row.append(tilesWrap, pts);
       meldsListEl.appendChild(row);
+    }
+  }
+  if (okeyStealRisks && okeyStealRisks.length > 0) {
+    for (const sr of okeyStealRisks) {
+      const note = document.createElement('div');
+      note.className = 'hint-text';
+      note.style.cssText = sr.safe
+        ? 'color:#6ee7b7;font-weight:600;padding:4px 2px 0;'
+        : 'color:#fcd34d;font-weight:600;padding:4px 2px 0;';
+      note.textContent = sr.safe ? `✓ ${sr.message}` : `⚠ ${sr.message}`;
+      meldsListEl.appendChild(note);
     }
   }
 
@@ -1219,6 +1233,7 @@ function renderTable() {
 function renderSettings() {
   apiKeyInput.value = state.settings.apiKey || '';
   modelSelect.value = state.settings.model || 'gemini-4-hydrogen';
+  cezaliMasaToggle.checked = state.settings.cezaliMasa !== false;
   wrapRuleToggle.checked = !!state.settings.allowWrap1231;
   openThresholdInput.value = state.settings.openThreshold ?? 101;
   pairThresholdInput.value = state.settings.pairThreshold ?? 5;
@@ -1255,6 +1270,11 @@ $('testApiBtn').addEventListener('click', async () => {
     settingsSavedMsg.style.color = '#fca5a5';
     settingsSavedMsg.textContent = `Hata: ${err?.message || 'Bilinmeyen hata'}`;
   }
+});
+
+cezaliMasaToggle.addEventListener('change', () => {
+  state.settings.cezaliMasa = cezaliMasaToggle.checked;
+  saveState();
 });
 
 wrapRuleToggle.addEventListener('change', () => {

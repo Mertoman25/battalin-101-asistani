@@ -541,10 +541,17 @@ export function checkIslekRisk(tile, opponentMelds, okeyDef) {
   return hits;
 }
 
-// Evaluate tile keep-value (synergy with rest of hand + live outs remaining)
-function computeTileKeepValue(tile, allTiles, counts, wilds, unseen, okeyDef, pairMode) {
+// Evaluate tile keep-value using real Turkish 101 Okey rules & strategy:
+// - BEFORE opening (!alreadyOpened): HIGH tiles (10..13) are precious for hitting 101 (Rule of 34)
+//   AND carry huge 10x side-feed penalty risk (throwing 13 => up to 130 penalty if next player opens!).
+//   Small isolated tiles (1..4) are ALWAYS discarded first.
+// - AFTER opening (alreadyOpened): Goal shifts to shedding remaining penalty points (x2 if pairs!),
+//   so high isolated non-islek tiles should be shed before tiny tiles.
+function computeTileKeepValue(tile, allTiles, counts, wilds, unseen, okeyDef, pairMode, options = {}) {
+  const alreadyOpened = !!options.alreadyOpened;
+  const cezaliMasa = options.cezaliMasa !== false;
   const id = resolveTileIdentity(tile, okeyDef);
-  if (id.isWild) return { keep: 1000, reasons: ['Gerçek Okey — elin en değerli taşı'] };
+  if (id.isWild) return { keep: 1000, reasons: ['Gerçek Okey — atarsan +101 ceza & elin en güçlü taşı'] };
 
   const c = id.effectiveColor;
   const n = id.effectiveNumber;
@@ -554,11 +561,11 @@ function computeTileKeepValue(tile, allTiles, counts, wilds, unseen, okeyDef, pa
 
   // Duplicate pair value
   if (counts[idx] >= 2) {
-    keep += pairMode ? 95 : 42;
+    keep += pairMode ? 98 : 44;
     reasons.push('Çift oluşturuyor');
   } else if (unseen[idx] > 0) {
-    keep += pairMode ? 22 : 6;
-    if (pairMode) reasons.push(`Çift ihtimali (${unseen[idx]} dışarıda)`);
+    keep += pairMode ? 24 : 5;
+    if (pairMode) reasons.push(`Çift adayı (${unseen[idx]} dışarıda)`);
   } else {
     reasons.push('Dışarıda eşi yok (ölü çift)');
   }
@@ -580,12 +587,13 @@ function computeTileKeepValue(tile, allTiles, counts, wilds, unseen, okeyDef, pa
     const outLow = n - 1 >= 1 && left1 ? (n - 2 >= 1 ? unseen[slotIndex(c, n - 2)] : 0) : (n - 1 >= 1 ? unseen[slotIndex(c, n - 1)] : 0);
     const outHigh = n + 1 <= 13 && right1 ? (n + 2 <= 13 ? unseen[slotIndex(c, n + 2)] : 0) : (n + 1 <= 13 ? unseen[slotIndex(c, n + 1)] : 0);
     const outs = outLow + outHigh;
-    keep += 26 + outs * 7 + n * 0.6;
+    // Scale candidate value by tile rank: 11-12 (36 pts) is worth 6x more than 1-2 (6 pts)!
+    keep += 8 + outs * 3.8 + n * (alreadyOpened ? 1.1 : 2.1);
     reasons.push(outs > 0 ? `Seri adayı (${outs} canlı taş)` : 'Seri adayı ama kenar taşlar bitmiş');
   } else if (left2 || right2) {
     const mid = left2 ? n - 1 : n + 1;
     const midOut = unseen[slotIndex(c, mid)];
-    keep += 10 + midOut * 7 + n * 0.35;
+    keep += 4 + midOut * 3.8 + n * (alreadyOpened ? 0.6 : 1.1);
     if (midOut > 0) reasons.push(`Aralıklı seri (${COLOR_META[c].short} ${mid} bekleniyor)`);
   }
 
@@ -602,23 +610,84 @@ function computeTileKeepValue(tile, allTiles, counts, wilds, unseen, okeyDef, pa
     keep += 82;
     reasons.push(`${n}'li hazır grup`);
   } else if (otherColors === 1) {
-    keep += 24 + missingColorOuts * 5 + n * 0.8;
+    // 1-1 set candidate (3 pts) is barely worth keeping; 13-13 (39-52 pts) is gold!
+    keep += 6 + missingColorOuts * 2.5 + n * (alreadyOpened ? 1.0 : 2.2);
     reasons.push(missingColorOuts > 0 ? `${n}'li grup adayı (${missingColorOuts} canlı)` : `${n}'li grup ama dışarıda taş kalmadı`);
   }
 
-  // Slight penalty-reduction bonus for discarding high dead numbers (higher number = slightly LOWER keep if isolated!)
-  if (keep < 15) {
-    keep -= n * 0.55;
-    reasons.push(n >= 10 ? 'Yüksek ceza taşından kurtul' : 'Bağlantısız taş');
-  }
+  const isIsolated = !left1 && !right1 && !left2 && !right2 && otherColors === 0;
+  const isCompletelyDead = isIsolated && unseen[idx] === 0;
 
-  // Dead tile indicator
-  const isCompletelyDead = !left1 && !right1 && !left2 && !right2 && otherColors === 0 && unseen[idx] === 0;
-  if (isCompletelyDead) {
-    keep -= 25;
+  if (!alreadyOpened) {
+    // PRO 101 RULE: Before opening, NEVER casually throw high tiles (10..13)!
+    // 1) Needed for hitting 101 (Rule of 34: 3 middle tiles >= 34)
+    // 2) If right opponent picks up a 13 to open on a penalized table => 13 x 10 = 130 penalty!
+    // 3) If you never open, end-of-hand penalty is fixed 202 regardless of holding 13 vs 1!
+    const highKeepBonus = n * (cezaliMasa ? 3.5 : 2.2) + (cezaliMasa && n >= 10 ? (n - 8) * 9 : 0);
+    keep += highKeepBonus;
+    if (isIsolated) {
+      if (n <= 4) {
+        keep -= 16;
+        reasons.unshift(cezaliMasa ? `Küçük güvenli taş (yan riski ${n * 10}p)` : 'Küçük bağlantısız taş — önce bunu at');
+      } else if (n >= 10) {
+        reasons.unshift(
+          cezaliMasa
+            ? `Açmadan ${n} atma! 101 için değerli & yan alırsa ${n * 10}p ceza!`
+            : `Açmadan ${n} tut — 101 puan barajı için çok değerli`
+        );
+      } else {
+        reasons.push(cezaliMasa ? `Yan açarsa ${n * 10}p riski` : 'Orta değer bağlantısız taş');
+      }
+    } else if (cezaliMasa && n >= 10) {
+      reasons.push(`Yan alırsa ${n * 10}p ceza riski`);
+    }
+    if (isCompletelyDead && n <= 6) {
+      keep -= 14;
+    } else if (isCompletelyDead) {
+      keep -= 4;
+    }
+  } else {
+    // AFTER OPENING: remaining hand counts as end-of-hand penalty (x2 for pairs!)
+    // Shed high isolated non-islek tiles first!
+    if (isIsolated) {
+      keep -= n * 1.45;
+      if (n >= 10) {
+        reasons.unshift(`Açık el: yüksek ceza taşından (${n}p) kurtul!`);
+      } else {
+        reasons.push('Bağlantısız düşük taş');
+      }
+    }
+    if (isCompletelyDead) {
+      keep -= 22;
+    }
   }
 
   return { keep, reasons };
+}
+
+// Check whether any Okey placed inside an opening meld can be stolen by an opponent
+// holding the real tile (costs +101 penalty to the player who laid the Okey on the table!)
+export function evaluateOkeyStealRisks(melds, unseen, okeyDef) {
+  const risks = [];
+  if (!okeyDef) return risks;
+  for (const m of melds) {
+    if (!m.wildsUsed) continue;
+    for (const s of m.displaySlots) {
+      if (!s.isWild) continue;
+      if (!s.color || !s.number) continue;
+      const realLeft = unseen ? unseen[slotIndex(s.color, s.number)] : 1;
+      risks.push({
+        color: s.color,
+        number: s.number,
+        realLeft,
+        safe: realLeft === 0,
+        message: realLeft === 0
+          ? `${COLOR_META[s.color].short} ${s.number} dışarıda kalmadı — Okey çalınamaz!`
+          : `Okey ${COLOR_META[s.color].short} ${s.number} yerine! (${realLeft} adet dışarıda — çalınırsa +101 ceza!)`,
+      });
+    }
+  }
+  return risks;
 }
 
 // Rank all unique tiles in hand for best discard choice
@@ -627,6 +696,8 @@ export function rankDiscards(tiles, okeyDef, seenTableTiles = [], opponentMelds 
   const { counts, wilds } = buildCounts(tiles, okeyDef);
   const { unseen } = buildUnseenCounts(tiles, seenTableTiles, okeyDef);
 
+  const alreadyOpened = !!options.alreadyOpened;
+  const cezaliMasa = options.cezaliMasa !== false;
   const bestNow = solveBestMelds(tiles, okeyDef, options);
   const pairsNow = solvePairs(tiles, okeyDef, unseen, options.pairThreshold ?? 5);
   const preferPairs = options.preferPairs ?? (pairsNow.pairCount >= 4 && bestNow.maxPoints < 85);
@@ -647,19 +718,27 @@ export function rankDiscards(tiles, okeyDef, seenTableTiles = [], opponentMelds 
     const pointDrop = bestNow.maxPoints - afterMelds.maxPoints;
     const pairDrop = pairsNow.pairCount - afterPairs.pairCount;
     const islekHits = checkIslekRisk(t, opponentMelds, okeyDef);
-    const { keep, reasons } = computeTileKeepValue(t, tiles, counts, wilds, unseen, okeyDef, preferPairs);
+    const { keep, reasons } = computeTileKeepValue(t, tiles, counts, wilds, unseen, okeyDef, preferPairs, {
+      alreadyOpened,
+      cezaliMasa,
+    });
 
     // Final discard priority score: LOWER is BETTER to discard
     let discardScore = keep;
-    discardScore += pointDrop * (preferPairs ? 1.4 : 3.2);
-    if (pairDrop > 0) discardScore += preferPairs ? 110 : 28;
-    if (islekHits.length > 0) discardScore += 260;
+    discardScore += pointDrop * (preferPairs ? 1.4 : (alreadyOpened ? 1.8 : 3.5));
+    if (pairDrop > 0) discardScore += preferPairs ? 115 : 28;
+    if (islekHits.length > 0) discardScore += 280;
 
     // Build crisp tags
     const tags = [];
     const id = resolveTileIdentity(t, okeyDef);
-    if (id.isWild) tags.push({ text: 'Okey!', level: 'danger' });
-    if (islekHits.length > 0 && !id.isWild) tags.push({ text: 'İşlek riski!', level: 'danger' });
+    if (id.isWild) tags.push({ text: 'Okey (+101 ceza)!', level: 'danger' });
+    if (islekHits.length > 0 && !id.isWild) tags.push({ text: 'İşlek (+101 ceza)!', level: 'danger' });
+    if (!id.isWild && cezaliMasa && id.effectiveNumber >= 10 && !alreadyOpened) {
+      tags.push({ text: `Yan riski: ${id.effectiveNumber * 10}p`, level: 'warn' });
+    } else if (!id.isWild && cezaliMasa && id.effectiveNumber <= 4 && !alreadyOpened) {
+      tags.push({ text: `Düşük risk (${id.effectiveNumber * 10}p)`, level: 'good' });
+    }
     if (pointDrop > 0) tags.push({ text: `-${pointDrop} puan`, level: 'warn' });
     else tags.push({ text: 'Puan kaybı yok', level: 'good' });
     if (pairDrop > 0) tags.push({ text: 'Çift bozar', level: 'warn' });
@@ -877,6 +956,8 @@ export function analyzeHand(handTiles, indicator, seenTableTiles = [], opponentM
   });
 
   const outs = findWinningOuts(handTiles, okeyDef, seenTableTiles, options);
+  const okeyStealRisks = evaluateOkeyStealRisks(series.melds, unseen, okeyDef);
+  const ruleOf34Sum = (series.maxPoints / 3).toFixed(1);
 
   // Determine overall strategy recommendation
   let strategy = 'series';
@@ -888,25 +969,25 @@ export function analyzeHand(handTiles, indicator, seenTableTiles = [], opponentM
     status = 'ready-both';
     strategy = 'series';
     headline = `101 & ÇİFT İKİSİ DE HAZIR!`;
-    subline = `Seri: ${series.maxPoints} puan · Çift: ${pairs.pairCount} çift — Genellikle seri (${series.maxPoints}) daha esnek ve güvenli.`;
+    subline = `Seri: ${series.maxPoints} puan (34 kuralı: ${ruleOf34Sum}) · Çift: ${pairs.pairCount} çift — Çiftte kalan ceza 2× olduğundan SERİ açmak çok daha güvenli!`;
   } else if (series.canOpen) {
     status = 'ready-series';
     strategy = 'series';
     headline = `101 AÇABİLİRSİN — ${series.maxPoints} PUAN`;
-    subline = `${series.melds.length} per hazır, elinde ${series.leftoverTiles.length} taş kalıyor.`;
+    subline = `${series.melds.length} per hazır (34 kuralı: ${ruleOf34Sum}/34), elinde ${series.leftoverTiles.length} taş kalıyor.`;
   } else if (pairs.canOpenPairs) {
     status = 'ready-pairs';
     strategy = 'pairs';
     headline = `ÇİFT AÇABİLİRSİN — ${pairs.pairCount} ÇİFT`;
-    subline = `Seri şu an ${series.maxPoints} puan (101'e ${series.pointsNeeded} eksik). Çift açmak için hazır!`;
+    subline = `Dikkat: Çift açarsan el sonu cezası 2× yazılır ve seri açamazsın. Seri: ${series.maxPoints} p (${series.pointsNeeded} eksik).`;
   } else if (preferPairs) {
     strategy = 'pairs';
     headline = `ÇİFTE GİTMEK MANTIKLI (${pairs.pairCount}/${pairThreshold} Çift)`;
-    subline = `Seride ${series.maxPoints} puan (${series.pointsNeeded} eksik). Sadece ${pairs.pairsNeeded} çift kaldı!`;
+    subline = `Seride ${series.maxPoints} puan (${series.pointsNeeded} eksik). ${pairs.pairsNeeded} çift kaldı (çiftte ceza 2× unutma!).`;
   } else {
     strategy = 'series';
     headline = `101'E ${series.pointsNeeded} PUAN KALDI`;
-    subline = `Şu an en yüksek seri: ${series.maxPoints} puan · Çift: ${pairs.pairCount}/${pairThreshold}`;
+    subline = `En yüksek seri: ${series.maxPoints} p (34 kuralı: ${ruleOf34Sum}/34) · Çift: ${pairs.pairCount}/${pairThreshold}`;
   }
 
   return {
@@ -918,6 +999,8 @@ export function analyzeHand(handTiles, indicator, seenTableTiles = [], opponentM
     pairs,
     discards,
     outs,
+    okeyStealRisks,
+    ruleOf34Sum,
     strategy,
     status,
     headline,

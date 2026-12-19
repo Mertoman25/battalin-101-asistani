@@ -340,6 +340,10 @@
         <div class="card stack-sm">
           <h2>Masa Kuralları</h2>
           <label class="switch-row">
+            <input id="cezaliMasaToggle" type="checkbox" checked />
+            <span><strong>Cezalı masa</strong> (10× yan risk &amp; 101 işlek)</span>
+          </label>
+          <label class="switch-row">
             <input id="wrapRuleToggle" type="checkbox" />
             <span><code>12-13-1</code> serisine izin ver</span>
           </label>
@@ -351,6 +355,19 @@
             <span>Çift Açma Sayısı</span>
             <input id="pairThresholdInput" class="num-input" type="number" min="3" max="7" value="5" />
           </label>
+        </div>
+
+        <div class="card stack-sm">
+          <h2>101 Pro Kural &amp; Ceza Kitapçığı</h2>
+          <ul class="bullet-list">
+            <li><strong>Açmadan Önce 13 Atma:</strong> Yandaki oyuncu alıp açarsa cezalı masada <strong>sayı × 10</strong> ceza yersin (<code>13 = 130p!</code>). Ayrıca 101 için büyük taşlar şarttır; küçük (1–4) bağlantısız taşlardan kurtul.</li>
+            <li><strong>Açtıktan Sonra Tersine Döner:</strong> Artık el sonu cezan elinde kalan taşların toplamıdır; <em>işlek değilse</em> yüksek ölü taşları (11–13) erken erit.</li>
+            <li><strong>34 Kuralı (Hızlı Hesap):</strong> 3'lü perlerin ortadaki taşlarının toplamı <strong>≥ 34</strong> ise (<code>34 × 3 = 102</code>) 101 açarsın.</li>
+            <li><strong>İşlek Taş Cezası:</strong> Masadaki açık pere işleyen taşı atmak <strong>101 ceza</strong>; yandaki alıp açarsa <strong>10×</strong> ceza yazar.</li>
+            <li><strong>Okey Tuzakları:</strong> Okey atmak <strong>+101 ceza</strong>, elde bırakmak <strong>+101 ceza</strong>, masaya koyduğun Okey çalınırsa <strong>+101 ceza</strong>!</li>
+            <li><strong>Çift Açma (5 Çift):</strong> El sonunda kalan taş cezası <strong>2×</strong> yazılır ve seri açamazsın — ikisi de hazırsa seri daha güvenlidir.</li>
+            <li><strong>Açamama &amp; Seri Kuralı:</strong> Açamadan biterse <strong>202</strong> (elden <strong>404</strong>) ceza. Standart 101'de <code>12-13-1</code> yapılmaz (13 sondur).</li>
+          </ul>
         </div>
 
         <div class="card stack-sm">
