@@ -662,7 +662,13 @@ async function handleImageFile(file) {
     showScanStatus('loading', 'Fotoğraf hazırlanıyor ve Gemini ile taşlar okunuyor...');
     const { base64, mimeType, sizeKB } = await compressImageToBase64(file);
     showScanStatus('loading', `Görsel sıkıştırıldı (${sizeKB} KB) — Gemini analiz ediyor...`);
-    const result = await scanRackWithGemini(base64, mimeType, state.settings.apiKey, state.settings.model);
+    const result = await scanRackWithGemini(
+      base64,
+      mimeType,
+      state.settings.apiKey,
+      state.settings.model,
+      (msg) => showScanStatus('loading', msg)
+    );
 
     if (result.tiles.length === 0) {
       showScanStatus('error', 'Fotoğrafta okunabilir taş bulunamadı. Daha yakın ve aydınlık bir kare dene.');
@@ -1239,9 +1245,12 @@ $('testApiBtn').addEventListener('click', async () => {
   settingsSavedMsg.textContent = `Test ediliyor (${model})...`;
   settingsSavedMsg.classList.remove('hidden');
   try {
-    const r = await testGeminiConnection(key, model);
+    const r = await testGeminiConnection(key, model, (msg) => {
+      settingsSavedMsg.textContent = msg;
+    });
     settingsSavedMsg.style.color = '#34d399';
-    settingsSavedMsg.textContent = `Bağlantı başarılı! (${model}: "${r.reply}")`;
+    const note = r.fellBack ? ` (yedek: ${r.usedModel})` : ` (${r.usedModel})`;
+    settingsSavedMsg.textContent = `Bağlantı başarılı!${note}: "${r.reply}"`;
   } catch (err) {
     settingsSavedMsg.style.color = '#fca5a5';
     settingsSavedMsg.textContent = `Hata: ${err?.message || 'Bilinmeyen hata'}`;

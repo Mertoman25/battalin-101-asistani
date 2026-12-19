@@ -5,7 +5,14 @@
 export const GEMINI_MODELS = [
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Ücretsiz · ~20-25 tarama/gün)' },
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Ücretsiz · Yüksek kota)' },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite (Ücretsiz · Yedek / En hızlı)' },
   { id: 'gemini-4-neon', label: 'Gemini 4 Neon (Ücretli API gerekir)' },
+];
+
+const FREE_FALLBACK_CHAIN = [
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
 ];
 
 const API_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
@@ -128,15 +135,50 @@ async function postInteractionWithRetry(body, apiKey) {
   throw lastErr;
 }
 
-export async function testGeminiConnection(apiKey, modelId = 'gemini-4-hydrogen') {
-  const body = {
-    model: modelId || 'gemini-4-hydrogen',
+function getFallbackCandidates(chosen) {
+  const list = [chosen];
+  if (chosen !== 'gemini-4-neon') {
+    for (const m of FREE_FALLBACK_CHAIN) {
+      if (!list.includes(m)) list.push(m);
+    }
+  }
+  return list;
+}
+
+async function runAcrossFallbackChain(buildBody, apiKey, chosen, onProgress) {
+  const candidates = getFallbackCandidates(chosen);
+  let lastErr = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    if (i > 0 && onProgress) {
+      onProgress(`Yoğunluk (503/429) — yedek model deneniyor: ${model}...`);
+    }
+    try {
+      const data = await postInteractionWithRetry(buildBody(model), apiKey);
+      return { data, usedModel: model, fellBack: i > 0 };
+    } catch (err) {
+      lastErr = err;
+      const retryable = err?.status === 503 || err?.status === 429 || err?.status === 500;
+      if (retryable && i < candidates.length - 1) {
+        await sleep(600);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+export async function testGeminiConnection(apiKey, modelId = 'gemini-4-hydrogen', onProgress = null) {
+  const chosen = modelId || 'gemini-4-hydrogen';
+  const buildBody = (m) => ({
+    model: m,
     store: false,
     input: [{ type: 'text', text: 'Sadece "tamam" yaz.' }],
-  };
-  const data = await postInteractionWithRetry(body, apiKey);
+  });
+  const { data, usedModel, fellBack } = await runAcrossFallbackChain(buildBody, apiKey, chosen, onProgress);
   const text = extractOutputText(data);
-  return { ok: true, reply: text.slice(0, 40) };
+  return { ok: true, usedModel, fellBack, reply: text.slice(0, 40) };
 }
 
 const TILE_SCHEMA = {
@@ -176,7 +218,7 @@ const TILE_SCHEMA = {
   required: ['tiles'],
 };
 
-export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'gemini-4-hydrogen') {
+export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'gemini-4-hydrogen', onProgress = null) {
   const prompt = [
     'Bu fotoğraftaki Türk 101 Okey ıstakasında duran TÜM taşları dikkatlice oku.',
     'Kurallar:',
@@ -204,21 +246,7 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
     },
   });
 
-  let data;
-  let usedModel = chosen;
-  let fellBack = false;
-  try {
-    data = await postInteractionWithRetry(buildBody(chosen), apiKey);
-  } catch (err) {
-    // Auto-fallback to high-quota free-tier model if Hydrogen hits temporary 503/429 spikes
-    if (chosen === 'gemini-4-hydrogen' && (err?.status === 503 || err?.status === 429)) {
-      usedModel = 'gemini-3.5-flash-lite';
-      fellBack = true;
-      data = await postInteractionWithRetry(buildBody(usedModel), apiKey);
-    } else {
-      throw err;
-    }
-  }
+  const { data, usedModel, fellBack } = await runAcrossFallbackChain(buildBody, apiKey, chosen, onProgress);
   const rawText = extractOutputText(data);
   const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(cleaned);
@@ -236,7 +264,7 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
     .filter(Boolean);
 
   const notesArr = [];
-  if (fellBack) notesArr.push('Hydrogen yoğun olduğu için Flash-Lite ile okundu');
+  if (fellBack) notesArr.push(`Yedek model kullanıldı: ${usedModel}`);
   if (parsed.notes) notesArr.push(parsed.notes);
 
   return {
