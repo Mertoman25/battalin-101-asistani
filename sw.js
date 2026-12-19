@@ -1,4 +1,4 @@
-const CACHE_NAME = 'battal-101-asistan-v5';
+const CACHE_NAME = 'battal-101-asistan-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -24,16 +24,20 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first for same-origin GET so GitHub Pages updates hit iPhone PWA immediately;
+// falls back to offline cache when disconnected.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
   event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req).then((resp) => {
-      if (resp.ok) {
-        const clone = resp.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-      }
-      return resp;
-    }).catch(() => caches.match('./index.html')))
+    fetch(req)
+      .then((resp) => {
+        if (resp.ok) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(req).then((c) => c || caches.match('./index.html')))
   );
 });

@@ -9,7 +9,7 @@ import {
   runMonteCarlo,
   compareDiscardsMonteCarlo,
 } from './solver.js';
-import { compressImageToBase64, scanRackWithGemini } from './vision.js';
+import { compressImageToBase64, scanRackWithGemini, testGeminiConnection } from './vision.js';
 
 const STORAGE_KEY = 'okey101_asistan_state_v1';
 
@@ -659,8 +659,9 @@ async function handleImageFile(file) {
   }
 
   try {
-    showScanStatus('loading', 'Fotoğraf sıkıştırılıyor ve Gemini ile taşlar okunuyor...');
-    const { base64, mimeType } = await compressImageToBase64(file);
+    showScanStatus('loading', 'Fotoğraf hazırlanıyor ve Gemini ile taşlar okunuyor...');
+    const { base64, mimeType, sizeKB } = await compressImageToBase64(file);
+    showScanStatus('loading', `Görsel sıkıştırıldı (${sizeKB} KB) — Gemini analiz ediyor...`);
     const result = await scanRackWithGemini(base64, mimeType, state.settings.apiKey, state.settings.model);
 
     if (result.tiles.length === 0) {
@@ -677,7 +678,11 @@ async function handleImageFile(file) {
     showScanStatus('ok', `${result.tiles.length} taş okundu!${lowMsg}${extra}`);
     renderAll();
   } catch (err) {
-    showScanStatus('error', err.message || 'Tarama sırasında hata oluştu.');
+    const raw = err?.message || 'Tarama sırasında hata oluştu.';
+    const extra = /load failed|failed to fetch/i.test(raw)
+      ? ' — Ağ/iPhone bağlantı kopması olabilir. Fotoğrafı Galeriden seçip veya Ayarlar > Bağlantıyı Test Et ile kontrol edebilirsin.'
+      : '';
+    showScanStatus('error', raw + extra);
   }
 }
 
@@ -1214,11 +1219,33 @@ function renderSettings() {
 }
 
 $('saveSettingsBtn').addEventListener('click', () => {
-  state.settings.apiKey = apiKeyInput.value.trim();
+  state.settings.apiKey = apiKeyInput.value.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
   state.settings.model = modelSelect.value;
+  apiKeyInput.value = state.settings.apiKey;
   saveState();
+  settingsSavedMsg.style.color = '#34d399';
+  settingsSavedMsg.textContent = 'Kaydedildi!';
   settingsSavedMsg.classList.remove('hidden');
-  setTimeout(() => settingsSavedMsg.classList.add('hidden'), 1800);
+  setTimeout(() => settingsSavedMsg.classList.add('hidden'), 2000);
+});
+
+$('testApiBtn').addEventListener('click', async () => {
+  const key = apiKeyInput.value.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+  const model = modelSelect.value;
+  state.settings.apiKey = key;
+  state.settings.model = model;
+  saveState();
+  settingsSavedMsg.style.color = '#fde68a';
+  settingsSavedMsg.textContent = `Test ediliyor (${model})...`;
+  settingsSavedMsg.classList.remove('hidden');
+  try {
+    const r = await testGeminiConnection(key, model);
+    settingsSavedMsg.style.color = '#34d399';
+    settingsSavedMsg.textContent = `Bağlantı başarılı! (${model}: "${r.reply}")`;
+  } catch (err) {
+    settingsSavedMsg.style.color = '#fca5a5';
+    settingsSavedMsg.textContent = `Hata: ${err?.message || 'Bilinmeyen hata'}`;
+  }
 });
 
 wrapRuleToggle.addEventListener('change', () => {

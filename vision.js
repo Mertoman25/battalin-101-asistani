@@ -1,5 +1,6 @@
-// Gemini Vision tile scanner for 101 Okey Assistant
-// Uses the current Interactions API (v1beta/interactions) with strict JSON Schema structured output.
+// Gemini Vision tile scanner for Battal'ın 101 Asistanı
+// Uses the stable Interactions API (v1/interactions) with strict JSON Schema structured output
+// and iOS Safari PWA camera-return resilience (smaller payload + retry + clean key sanitization).
 
 export const GEMINI_MODELS = [
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Ücretsiz · ~20-25 tarama/gün)' },
@@ -7,37 +8,57 @@ export const GEMINI_MODELS = [
   { id: 'gemini-4-neon', label: 'Gemini 4 Neon (Ücretli API gerekir)' },
 ];
 
-export async function compressImageToBase64(file, maxDim = 1600, quality = 0.85) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Görsel okunamadı.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Görsel yüklenemedi.'));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        const base64 = dataUrl.split(',')[1];
-        resolve({ base64, mimeType: 'image/jpeg', previewUrl: dataUrl });
-      };
-      img.src = reader.result;
+const API_ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
+
+function cleanApiKey(raw) {
+  return String(raw || '').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export async function compressImageToBase64(file, maxDim = 1280, quality = 0.78) {
+  // Use ObjectURL instead of huge DataURL to avoid iPhone Safari memory spikes on 12-48MP photos
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Görsel açılamadı (HEIC/format hatası olabilir).'));
+      el.src = objectUrl;
+    });
+
+    let width = img.naturalWidth || img.width;
+    let height = img.naturalHeight || img.height;
+    if (width > maxDim || height > maxDim) {
+      const ratio = Math.min(maxDim / width, maxDim / height);
+      width = Math.round(width * ratio);
+      height = Math.round(height * ratio);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const base64 = dataUrl.split(',')[1];
+    if (!base64) throw new Error('Görsel sıkıştırılamadı.');
+    return {
+      base64,
+      mimeType: 'image/jpeg',
+      sizeKB: Math.round((base64.length * 0.75) / 1024),
     };
-    reader.readAsDataURL(file);
-  });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 function extractOutputText(json) {
-  // Handle Interactions API REST response: steps[].type === 'model_output' -> content[].text
   if (Array.isArray(json.steps)) {
     const modelSteps = json.steps.filter((s) => s.type === 'model_output' && Array.isArray(s.content));
     const texts = [];
@@ -54,6 +75,66 @@ function extractOutputText(json) {
   }
   if (typeof json.output_text === 'string') return json.output_text.trim();
   throw new Error('Model yanıtında metin çıktısı bulunamadı.');
+}
+
+async function postInteractionWithRetry(body, apiKey) {
+  const key = cleanApiKey(apiKey);
+  if (!key) {
+    throw new Error('Kamera tarama için Ayarlar sekmesinden Gemini API anahtarını girmen gerekiyor.');
+  }
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(API_ENDPOINT, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': key,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        let errText = '';
+        try {
+          const errJson = await res.json();
+          const errObj = Array.isArray(errJson) ? errJson[0]?.error : errJson?.error;
+          errText = errObj?.message || JSON.stringify(errJson);
+        } catch {
+          errText = await res.text();
+        }
+        throw new Error(`Gemini API hatası (${res.status}): ${errText.slice(0, 220)}`);
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err?.message || '');
+      const isNetworkGlitch =
+        err?.name === 'TypeError' && /load failed|failed to fetch|network/i.test(msg);
+      // iOS Safari PWA often fails the first fetch right after returning from the Camera app
+      if (isNetworkGlitch && attempt === 0) {
+        await sleep(750);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+export async function testGeminiConnection(apiKey, modelId = 'gemini-4-hydrogen') {
+  const body = {
+    model: modelId || 'gemini-4-hydrogen',
+    store: false,
+    input: [{ type: 'text', text: 'Sadece "tamam" yaz.' }],
+  };
+  const data = await postInteractionWithRetry(body, apiKey);
+  const text = extractOutputText(data);
+  return { ok: true, reply: text.slice(0, 40) };
 }
 
 const TILE_SCHEMA = {
@@ -94,10 +175,6 @@ const TILE_SCHEMA = {
 };
 
 export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'gemini-4-hydrogen') {
-  if (!apiKey || !apiKey.trim()) {
-    throw new Error('Kamera tarama için Ayarlar sekmesinden Gemini API anahtarını girmen gerekiyor.');
-  }
-
   const prompt = [
     'Bu fotoğraftaki Türk 101 Okey ıstakasında duran TÜM taşları dikkatlice oku.',
     'Kurallar:',
@@ -110,7 +187,6 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
     '- Sadece verilen JSON şemasına uy.',
   ].join('\n');
 
-  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
   const body = {
     model: modelId || 'gemini-4-hydrogen',
     store: false,
@@ -125,27 +201,7 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
     },
   };
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey.trim(),
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    let errText = '';
-    try {
-      const errJson = await res.json();
-      errText = errJson?.error?.message || JSON.stringify(errJson);
-    } catch {
-      errText = await res.text();
-    }
-    throw new Error(`Gemini API hatası (${res.status}): ${errText.slice(0, 220)}`);
-  }
-
-  const data = await res.json();
+  const data = await postInteractionWithRetry(body, apiKey);
   const rawText = extractOutputText(data);
   const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(cleaned);
