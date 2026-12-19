@@ -107,7 +107,9 @@ async function postInteractionWithRetry(body, apiKey) {
         } catch {
           errText = await res.text();
         }
-        throw new Error(`Gemini API hatası (${res.status}): ${errText.slice(0, 220)}`);
+        const e = new Error(`Gemini API hatası (${res.status}): ${errText.slice(0, 220)}`);
+        e.status = res.status;
+        throw e;
       }
       return await res.json();
     } catch (err) {
@@ -187,8 +189,9 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
     '- Sadece verilen JSON şemasına uy.',
   ].join('\n');
 
-  const body = {
-    model: modelId || 'gemini-4-hydrogen',
+  const chosen = modelId || 'gemini-4-hydrogen';
+  const buildBody = (m) => ({
+    model: m,
     store: false,
     input: [
       { type: 'text', text: prompt },
@@ -199,9 +202,23 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
       mime_type: 'application/json',
       schema: TILE_SCHEMA,
     },
-  };
+  });
 
-  const data = await postInteractionWithRetry(body, apiKey);
+  let data;
+  let usedModel = chosen;
+  let fellBack = false;
+  try {
+    data = await postInteractionWithRetry(buildBody(chosen), apiKey);
+  } catch (err) {
+    // Auto-fallback to high-quota free-tier model if Hydrogen hits temporary 503/429 spikes
+    if (chosen === 'gemini-4-hydrogen' && (err?.status === 503 || err?.status === 429)) {
+      usedModel = 'gemini-3.5-flash-lite';
+      fellBack = true;
+      data = await postInteractionWithRetry(buildBody(usedModel), apiKey);
+    } else {
+      throw err;
+    }
+  }
   const rawText = extractOutputText(data);
   const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
   const parsed = JSON.parse(cleaned);
@@ -218,8 +235,13 @@ export async function scanRackWithGemini(base64, mimeType, apiKey, modelId = 'ge
     })
     .filter(Boolean);
 
+  const notesArr = [];
+  if (fellBack) notesArr.push('Hydrogen yoğun olduğu için Flash-Lite ile okundu');
+  if (parsed.notes) notesArr.push(parsed.notes);
+
   return {
     tiles,
-    notes: parsed.notes || '',
+    usedModel,
+    notes: notesArr.join(' · '),
   };
 }
