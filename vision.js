@@ -2,8 +2,9 @@
 // Uses the current Interactions API (v1beta/interactions) with strict JSON Schema structured output.
 
 export const GEMINI_MODELS = [
-  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Hızlı & Dengeli)' },
-  { id: 'gemini-4-neon', label: 'Gemini 4 Neon (En Yüksek Hassasiyet)' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Ücretsiz · ~20-25 tarama/gün)' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Ücretsiz · Yüksek kota)' },
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon (Ücretli API gerekir)' },
 ];
 
 export async function compressImageToBase64(file, maxDim = 1600, quality = 0.85) {

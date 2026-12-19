@@ -1,4 +1,4 @@
-const CACHE_NAME = 'battal-101-asistan-v4';
+const CACHE_NAME = 'battal-101-asistan-v5';
 const ASSETS = [
   './',
   './index.html',
