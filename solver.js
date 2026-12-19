@@ -518,13 +518,26 @@ export function checkIslekRisk(tile, opponentMelds, okeyDef) {
       // Run
       const runColor = [...colors][0];
       if (c === runColor) {
-        const minN = nums[0];
-        const maxN = nums[nums.length - 1];
-        if (n === minN - 1 || n === maxN + 1) {
-          hits.push({
-            reason: `Rakip seriye işler (${COLOR_META[runColor].short} ${minN}-${maxN})`,
-            severe: true,
-          });
+        // Handle optional wrap-around run like 12-13-1
+        const isWrap = nums.includes(1) && nums.includes(13) && nums.includes(12);
+        if (isWrap) {
+          const nonOnes = nums.filter((x) => x !== 1).sort((a, b) => a - b);
+          const lowEnd = nonOnes[0];
+          if (n === lowEnd - 1) {
+            hits.push({
+              reason: `Rakip seriye işler (${COLOR_META[runColor].short} ${lowEnd}-13-1)`,
+              severe: true,
+            });
+          }
+        } else {
+          const minN = nums[0];
+          const maxN = nums[nums.length - 1];
+          if (n === minN - 1 || n === maxN + 1) {
+            hits.push({
+              reason: `Rakip seriye işler (${COLOR_META[runColor].short} ${minN}-${maxN})`,
+              severe: true,
+            });
+          }
         }
       }
     } else if (nums.length >= 3 && new Set(nums).size === 1) {
@@ -823,6 +836,12 @@ export function evaluateSidePickup(handTiles, sideTile, okeyDef, seenTableTiles 
   }
 
   if (canOpenSeries && sideTileUsedInSeries) {
+    // Guarantee the suggested discard after taking does NOT drop you back below 101!
+    const validOpeningDiscard =
+      discardsAfter.find((d) => d.afterPoints >= openThreshold && d.islekHits.length === 0) ||
+      discardsAfter.find((d) => d.afterPoints >= openThreshold) ||
+      discardsAfter[0] ||
+      null;
     return {
       take: true,
       verdict: `AL & 101 AÇ! (${withMelds.maxPoints} Puan)`,
@@ -830,20 +849,25 @@ export function evaluateSidePickup(handTiles, sideTile, okeyDef, seenTableTiles 
       withPoints: withMelds.maxPoints,
       gainPoints: gainPts,
       withPairs: withPairs.pairCount,
-      bestDiscard: discardsAfter[0] || null,
+      bestDiscard: validOpeningDiscard,
       melds: withMelds.melds,
     };
   }
 
   if (canOpenPairs && gainPairs >= 1) {
+    const validPairDiscard =
+      discardsAfter.find((d) => d.afterPairs >= pairThreshold && d.islekHits.length === 0) ||
+      discardsAfter.find((d) => d.afterPairs >= pairThreshold) ||
+      discardsAfter[0] ||
+      null;
     return {
       take: true,
       verdict: `AL & ÇİFT AÇ! (${withPairs.pairCount} Çift)`,
-      detail: `Yandaki taş ${withPairs.pairCount}. çiftini tamamlıyor — çift açabilirsin.`,
+      detail: `Yandaki taş ${withPairs.pairCount}. çiftini tamamlıyor — çift açabilirsin (Dikkat: el sonu cezası 2×!).`,
       withPoints: withMelds.maxPoints,
       gainPoints: gainPts,
       withPairs: withPairs.pairCount,
-      bestDiscard: discardsAfter[0] || null,
+      bestDiscard: validPairDiscard,
       melds: withMelds.melds,
     };
   }
@@ -867,7 +891,7 @@ export function evaluateSidePickup(handTiles, sideTile, okeyDef, seenTableTiles 
 export function findWinningOuts(handTiles, okeyDef, seenTableTiles = [], options = {}) {
   const openThreshold = options.openThreshold ?? 101;
   const pairThreshold = options.pairThreshold ?? 5;
-  const { unseen, unseenWilds } = buildUnseenCounts(handTiles, seenTableTiles, okeyDef);
+  const { unseen, unseenWilds, unseenFakes } = buildUnseenCounts(handTiles, seenTableTiles, okeyDef);
   const currentMelds = solveBestMelds(handTiles, okeyDef, options);
   const currentPairs = solvePairs(handTiles, okeyDef, unseen, pairThreshold);
 
@@ -878,13 +902,28 @@ export function findWinningOuts(handTiles, okeyDef, seenTableTiles = [], options
   const pairOuts = [];
   const upgradeOuts = [];
 
-  // Only scan if not already opened or to see further upgrades
+  const testCandidates = [];
   for (let i = 0; i < 52; i++) {
-    const countLeft = unseen[i];
-    if (countLeft <= 0) continue;
-    const draw = slotToTile(i);
-    if (okeyDef && draw.color === okeyDef.color && draw.number === okeyDef.number) continue;
+    if (okeyDef && i === slotIndex(okeyDef.color, okeyDef.number)) continue;
+    if (unseen[i] > 0) {
+      testCandidates.push({ draw: slotToTile(i), countLeft: unseen[i] });
+    }
+  }
+  // Include real Okey (wildcard) and Fake Okey outs so probability % matches totalUnseen exactly!
+  if (okeyDef && unseenWilds > 0) {
+    testCandidates.push({
+      draw: { color: okeyDef.color, number: okeyDef.number, isFakeOkey: false },
+      countLeft: unseenWilds,
+    });
+  }
+  if (unseenFakes > 0) {
+    testCandidates.push({
+      draw: { color: null, number: 0, isFakeOkey: true },
+      countLeft: unseenFakes,
+    });
+  }
 
+  for (const { draw, countLeft } of testCandidates) {
     const testHand = [...handTiles, draw];
     const res = solveBestMelds(testHand, okeyDef, { ...options, maxNodes: 10000 });
     const pRes = solvePairs(testHand, okeyDef, unseen, pairThreshold);
