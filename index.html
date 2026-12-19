@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0f241d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Battal 101" />
+  <title>Battal'ın 101 Asistanı</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Üst Başlık & Gösterge Çubuğu -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-tile">101</div>
+        <div>
+          <h1>Battal'ın 101 Asistanı</h1>
+          <div id="okeySummary" class="subtitle">Gösterge seçilmedi</div>
+        </div>
+      </div>
+
+      <button id="openIndicatorBtn" class="indicator-pill" type="button" title="Gösterge taşını seç">
+        <span class="pill-label">Gösterge</span>
+        <span id="indicatorBadge" class="pill-value">Seç</span>
+      </button>
+    </header>
+
+    <!-- Ana Kaydırılabilir İçerik -->
+    <main class="main-content">
+      <!-- ==================== TAB 1: ISTAKA ==================== -->
+      <section id="tab-rack" class="tab-panel active">
+        <!-- Hızlı Aksiyonlar -->
+        <div class="action-strip">
+          <label class="btn btn-primary scan-btn" for="cameraInput">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>Kamera Tara</span>
+          </label>
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden />
+
+          <label class="btn btn-secondary" for="galleryInput">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <span>Fotoğraf</span>
+          </label>
+          <input id="galleryInput" type="file" accept="image/*" hidden />
+
+          <button id="goAnalyzeBtn" class="btn btn-accent" type="button">
+            <span>Analiz</span>
+          </button>
+        </div>
+
+        <!-- Kamera tarama durum bannerı -->
+        <div id="scanStatus" class="scan-status hidden"></div>
+
+        <!-- Istaka Başlık + Seçenekler -->
+        <div class="card rack-card">
+          <div class="card-head">
+            <div class="row-gap">
+              <h2>Istakam</h2>
+              <span id="tileCountBadge" class="count-badge">0 taş</span>
+            </div>
+            <div class="row-gap">
+              <button id="sortRackBtn" class="chip-btn" type="button">Diz</button>
+              <button id="clearRackBtn" class="chip-btn danger-ghost" type="button">Temizle</button>
+            </div>
+          </div>
+
+          <div class="rack-tray" id="rackTray">
+            <div class="empty-hint">
+              Kamera ile ıstakanı çek, aşağıdaki tuşlardan taş ekle veya alttaki <strong>Örnek El</strong> butonunu dene.
+            </div>
+          </div>
+
+          <div class="rack-footer">
+            <label class="switch-row">
+              <input id="alreadyOpenedToggle" type="checkbox" />
+              <span>Elimi zaten açtım</span>
+            </label>
+            <div class="demo-row">
+              <button data-demo="ready101" class="demo-chip" type="button">Örnek: 101</button>
+              <button data-demo="pairs" class="demo-chip" type="button">Örnek: Çift</button>
+              <button data-demo="close" class="demo-chip" type="button">Örnek: Yakın</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hızlı Dokunmatik Taş Ekleme -->
+        <div class="card keypad-card">
+          <div class="card-head">
+            <h2>Hızlı Taş Ekle</h2>
+            <span class="hint-text">Taşa dokun = ekle</span>
+          </div>
+
+          <div class="color-tabs" role="tablist">
+            <button data-color="R" class="color-tab active" style="--c:#dc2626" type="button">Kırmızı</button>
+            <button data-color="B" class="color-tab" style="--c:#2563eb" type="button">Mavi</button>
+            <button data-color="Y" class="color-tab" style="--c:#d97706" type="button">Sarı</button>
+            <button data-color="K" class="color-tab" style="--c:#1e293b" type="button">Siyah</button>
+          </div>
+
+          <div id="numberPad" class="number-pad"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: ANALİZ ==================== -->
+      <section id="tab-analyze" class="tab-panel">
+        <div id="analyzeEmpty" class="card empty-card hidden">
+          <h2>Henüz elinde taş yok</h2>
+          <p class="muted">Istaka sekmesinden fotoğraf tara, taş gir veya örnek el yükle.</p>
+          <button id="backToRackBtn" class="btn btn-primary" type="button">Istakaya Git</button>
+        </div>
+
+        <div id="analyzeContent" class="stack">
+          <!-- Hızlı Tur Çubuğu -->
+          <div class="turn-bar">
+            <div class="turn-meta">
+              <span class="turn-badge" id="turnBadge">Tur 1</span>
+              <span class="turn-count" id="analyzeTileCount">21 taş</span>
+            </div>
+            <div class="row-gap">
+              <button id="toggleQuickDrawBtn" class="btn btn-primary btn-xs" type="button">+ Taş Çektim</button>
+              <button id="undoBtn" class="chip-btn" type="button" disabled>Geri Al</button>
+            </div>
+          </div>
+
+          <!-- Inline Hızlı Taş Çekme Çekmecesi -->
+          <div id="quickDrawDrawer" class="card quick-draw-card hidden">
+            <div class="card-head">
+              <h2>Yerden Hangi Taş Geldi?</h2>
+              <button id="closeQuickDrawBtn" class="chip-btn" type="button">Kapat</button>
+            </div>
+            <div class="color-tabs">
+              <button data-qcolor="R" class="qcolor-tab active" style="--c:#dc2626" type="button">Kır</button>
+              <button data-qcolor="B" class="qcolor-tab" style="--c:#2563eb" type="button">Mav</button>
+              <button data-qcolor="Y" class="qcolor-tab" style="--c:#d97706" type="button">Sar</button>
+              <button data-qcolor="K" class="qcolor-tab" style="--c:#1e293b" type="button">Siy</button>
+            </div>
+            <div id="quickDrawPad" class="number-pad compact"></div>
+          </div>
+
+          <!-- Hero Karar Kartı -->
+          <div id="verdictCard" class="verdict-card">
+            <div id="verdictTag" class="verdict-tag">DURUM</div>
+            <div id="verdictHeadline" class="verdict-headline">—</div>
+            <div id="verdictSubline" class="verdict-subline">—</div>
+
+            <div class="compare-grid">
+              <div class="compare-box">
+                <div class="compare-label">En İyi Seri / Grup</div>
+                <div id="cmpSeriesPts" class="compare-val">0 puan</div>
+                <div id="cmpSeriesSub" class="compare-sub">101 hedefi</div>
+              </div>
+              <div class="compare-box">
+                <div class="compare-label">Çift Durumu</div>
+                <div id="cmpPairCnt" class="compare-val">0 / 5 çift</div>
+                <div id="cmpPairSub" class="compare-sub">Canlı aday</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Yandan Taş Alma Kararı -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Yandan Gelen Taşı Alayım mı?</h2>
+              <button id="clearSideBtn" class="chip-btn hidden" type="button">Kapat</button>
+            </div>
+            <p class="hint-text">Soldaki oyuncunun attığı taşı seç; 101 kuralına göre al &amp; aç hesabı yapayım.</p>
+            <div class="side-picker-row">
+              <select id="sideColorSel" class="select-input">
+                <option value="R">Kırmızı</option>
+                <option value="B">Mavi</option>
+                <option value="Y">Sarı</option>
+                <option value="K">Siyah</option>
+                <option value="F">Sahte Okey</option>
+              </select>
+              <select id="sideNumSel" class="select-input">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+                <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                <option value="13">13</option>
+              </select>
+              <button id="evalSideBtn" class="btn btn-primary btn-sm" type="button">Hesapla</button>
+            </div>
+            <div id="sideResult" class="side-result hidden"></div>
+          </div>
+
+          <!-- Monte Carlo Çok-Turlu Simülatör -->
+          <div class="card">
+            <div class="card-head">
+              <div class="row-gap">
+                <h2>Monte Carlo Simülatör</h2>
+                <span id="mcTimeBadge" class="count-badge">400 el</span>
+              </div>
+              <div class="mc-seg" role="group" aria-label="Tur sayısı">
+                <button data-turns="3" class="mc-turn-btn" type="button">3T</button>
+                <button data-turns="4" class="mc-turn-btn active" type="button">4T</button>
+                <button data-turns="5" class="mc-turn-btn" type="button">5T</button>
+              </div>
+            </div>
+            <div id="mcSummary" class="mc-summary"></div>
+            <div id="mcBars" class="mc-bars"></div>
+            <div id="mcDiscardWrap" class="mc-discard-wrap"></div>
+            <button id="rerunMcBtn" class="btn btn-secondary btn-sm w-full" type="button" style="margin-top:8px;">
+              Simülasyonu Yeniden Çalıştır
+            </button>
+          </div>
+
+          <!-- En İyi Per Kombinasyonu -->
+          <div class="card">
+            <div class="card-head">
+              <h2>En İyi Per Dizilimi</h2>
+              <span id="meldTotalBadge" class="count-badge">0 puan</span>
+            </div>
+            <div id="meldsList" class="melds-list"></div>
+          </div>
+
+          <!-- Çift Özeti -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Çift Analizi</h2>
+              <span id="pairsBadge" class="count-badge">0 çift</span>
+            </div>
+            <div id="pairsList" class="melds-list"></div>
+          </div>
+
+          <!-- Hangi Taşı Atmalıyım? -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Hangi Taşı Atmalıyım?</h2>
+              <span class="hint-text">En güvenliden riskliye</span>
+            </div>
+            <div id="discardList" class="discard-list"></div>
+          </div>
+
+          <!-- 101 Açtıran Taşlar (Outs) -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Beklediğin Taşlar (Olasılık)</h2>
+              <span id="unseenDeckBadge" class="hint-text"></span>
+            </div>
+            <div id="outsSection" class="outs-section"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: MASA ==================== -->
+      <section id="tab-table" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <h2>Rakiplerin Açtığı Perler</h2>
+            <button id="clearOppMeldsBtn" class="chip-btn danger-ghost" type="button">Temizle</button>
+          </div>
+          <p class="hint-text">Buraya rakibin masaya açtığı perleri eklersen, <strong>işlek taş</strong> atmanı kırmızıyla uyarırım.</p>
+
+          <div class="opp-add-box">
+            <div class="row-gap wrap">
+              <select id="oppMeldType" class="select-input">
+                <option value="run">Seri (örn: 10-11-12)</option>
+                <option value="set">Grup (3 renk)</option>
+              </select>
+              <select id="oppColor" class="select-input">
+                <option value="R">Kırmızı</option>
+                <option value="B">Mavi</option>
+                <option value="Y">Sarı</option>
+                <option value="K">Siyah</option>
+              </select>
+            </div>
+            <div id="oppRunInputs" class="row-gap wrap">
+              <input id="oppStart" class="num-input" type="number" min="1" max="11" value="10" placeholder="Başlangıç" />
+              <span class="muted">ile</span>
+              <input id="oppEnd" class="num-input" type="number" min="3" max="13" value="12" placeholder="Bitiş" />
+              <button id="addOppMeldBtn" class="btn btn-primary btn-sm" type="button">Per Ekle</button>
+            </div>
+            <div id="oppSetInputs" class="hidden row-gap wrap">
+              <input id="oppSetNum" class="num-input" type="number" min="1" max="13" value="9" placeholder="Rakam" />
+              <span class="hint-text">Olmayan renk:</span>
+              <select id="oppMissingColor" class="select-input">
+                <option value="Y">Sarı yok</option>
+                <option value="R">Kırmızı yok</option>
+                <option value="B">Mavi yok</option>
+                <option value="K">Siyah yok</option>
+              </select>
+              <button id="addOppSetBtn" class="btn btn-primary btn-sm" type="button">Grup Ekle</button>
+            </div>
+          </div>
+
+          <div id="oppMeldsList" class="opp-melds-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="row-gap">
+              <h2>Masada Görülen Taşlar</h2>
+              <span id="seenCountBadge" class="count-badge">0</span>
+            </div>
+            <button id="clearSeenBtn" class="chip-btn danger-ghost" type="button">Sıfırla</button>
+          </div>
+          <p class="hint-text">Yerde/atılan taşlara dokun (1 → 2 → 0). Kalan olasılıklar ve ölü taşlar anında güncellenir.</p>
+          <div id="seenMatrix" class="seen-matrix"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: AYARLAR ==================== -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card stack-sm">
+          <h2>Kamera Tarama (Gemini API)</h2>
+          <p class="hint-text">
+            API anahtarın yalnızca <strong>kendi telefonunun tarayıcısında</strong> (<code>localStorage</code>) saklanır. Anahtar girmeden de manuel taş girişi ve tüm çözücü %100 offline çalışır.
+          </p>
+
+          <label class="field">
+            <span>Gemini API Anahtarı</span>
+            <input id="apiKeyInput" class="text-input" type="password" placeholder="AIza..." autocomplete="off" />
+          </label>
+
+          <label class="field">
+            <span>Görsel Okuma Modeli</span>
+            <select id="modelSelect" class="select-input w-full">
+              <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Hızlı &amp; Dengeli)</option>
+              <option value="gemini-4-neon">Gemini 4 Neon (En Yüksek Hassasiyet)</option>
+            </select>
+          </label>
+
+          <button id="saveSettingsBtn" class="btn btn-primary" type="button">Ayarları Kaydet</button>
+          <div id="settingsSavedMsg" class="hint-text success hidden">Kaydedildi!</div>
+        </div>
+
+        <div class="card stack-sm">
+          <h2>Masa Kuralları</h2>
+          <label class="switch-row">
+            <input id="wrapRuleToggle" type="checkbox" />
+            <span><code>12-13-1</code> serisine izin ver</span>
+          </label>
+          <label class="field">
+            <span>Açma Puan Sınırı</span>
+            <input id="openThresholdInput" class="num-input" type="number" min="51" max="150" value="101" />
+          </label>
+          <label class="field">
+            <span>Çift Açma Sayısı</span>
+            <input id="pairThresholdInput" class="num-input" type="number" min="3" max="7" value="5" />
+          </label>
+        </div>
+
+        <div class="card stack-sm">
+          <h2>Telefona Uygulama Gibi Kur (PWA)</h2>
+          <ul class="bullet-list">
+            <li><strong>iPhone (Safari):</strong> Paylaş simgesi → <em>Ana Ekrana Ekle</em></li>
+            <li><strong>Android (Chrome):</strong> Sağ üst menü (⋮) → <em>Ana ekrana ekle / Uygulamayı yükle</em></li>
+          </ul>
+          <button id="resetAllBtn" class="btn btn-danger-outline" type="button">Yeni El Başlat (Taş &amp; Masayı Temizle)</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Anlık İşlem Bildirimi (Toast) -->
+    <div id="toastBar" class="toast-bar hidden">
+      <span id="toastText"></span>
+      <button id="toastUndoBtn" class="toast-undo" type="button">Geri Al</button>
+    </div>
+
+    <!-- Alt Navigasyon -->
+    <nav class="bottom-nav">
+      <button data-tab="rack" class="nav-btn active" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+        <span>Istaka</span>
+      </button>
+      <button data-tab="analyze" class="nav-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+        <span>Analiz</span>
+      </button>
+      <button data-tab="table" class="nav-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Masa</span>
+      </button>
+      <button data-tab="settings" class="nav-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Ayarlar</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal: Gösterge Taşı Seçici -->
+  <div id="indicatorModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="card-head">
+        <h2>Gösterge Taşını Seç</h2>
+        <button id="closeIndicatorModal" class="chip-btn" type="button">Kapat</button>
+      </div>
+      <p class="hint-text">Okey otomatik olarak bir üstü seçilir (13 → 1).</p>
+      <div id="indicatorGrid" class="indicator-grid"></div>
+      <button id="clearIndicatorBtn" class="btn btn-secondary w-full" type="button">Göstergeyi Temizle</button>
+    </div>
+  </div>
+
+  <!-- Modal: Tek Taş Düzenle / Sil -->
+  <div id="tileEditModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="card-head">
+        <h2>Taşı Düzenle</h2>
+        <button id="closeEditModal" class="chip-btn" type="button">Kapat</button>
+      </div>
+      <div class="edit-preview" id="editPreview"></div>
+      <div class="edit-controls">
+        <div class="color-tabs">
+          <button data-ecolor="R" class="ecolor-tab" style="--c:#dc2626" type="button">Kır</button>
+          <button data-ecolor="B" class="ecolor-tab" style="--c:#2563eb" type="button">Mav</button>
+          <button data-ecolor="Y" class="ecolor-tab" style="--c:#d97706" type="button">Sar</button>
+          <button data-ecolor="K" class="ecolor-tab" style="--c:#1e293b" type="button">Siy</button>
+          <button data-ecolor="F" class="ecolor-tab" style="--c:#7c3aed" type="button">Sahte</button>
+        </div>
+        <div id="editNumGrid" class="number-pad compact"></div>
+      </div>
+      <div class="row-gap">
+        <button id="deleteTileBtn" class="btn btn-danger-outline flex-1" type="button">Taşı Sil</button>
+        <button id="saveTileEditBtn" class="btn btn-primary flex-1" type="button">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
